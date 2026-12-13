@@ -45,7 +45,7 @@ private struct TimerHomeWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: TimerSurfaceStore.widgetKind, provider: TimerTimeline()) { entry in
             VStack(alignment: .leading, spacing: 5) {
-                Text("Interval Timer").font(.caption).fontWeight(.semibold)
+                Label("Interval Timer", systemImage: "timer").font(.caption.bold())
                 if let state = entry.state {
                     Text(state.workoutLabel).font(.caption)
                     WorkoutDigits(state: state)
@@ -96,9 +96,11 @@ private struct IntervalLiveActivity: Widget {
                     Text("Interval Timer").font(.caption)
                 }
                 Spacer()
-                WorkoutDigits(state: context.state).font(.title2.weight(.bold))
+                WorkoutDigits(state: context.state).font(.title.bold()).foregroundStyle(Color(red: 0.8, green: 0.99, blue: 0.28))
             }
+            .foregroundStyle(.white)
             .padding(16)
+            .activityBackgroundTint(Color(red: 0.03, green: 0.04, blue: 0.09))
             .widgetURL(TimerSurfaceStore.openURL)
         } dynamicIsland: { context in
             DynamicIsland {

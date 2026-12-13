@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension Color {
+    static let timerLime = Color(red: 0.80, green: 0.99, blue: 0.28)
+    static let timerSky = Color(red: 0.45, green: 0.80, blue: 1)
+    static let timerInk = Color(red: 0.03, green: 0.04, blue: 0.09)
+}
+
 private enum TimerPage: Hashable {
     case settings, welcome, terms, privacy
 }
@@ -27,7 +33,7 @@ struct AppleRootView: View {
                     .accessibilityHidden(true)
                 Text("INTERVAL TIMER")
                     .font(.custom("BarlowCondensed-Bold", size: 22, relativeTo: .title3))
-                    .tracking(1)
+                    .tracking(0.7)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .accessibilityAddTraits(.isHeader)
@@ -51,15 +57,16 @@ struct AppleRootView: View {
                 }
                 .buttonStyle(.borderless)
                 .padding(6)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                .background(.ultraThinMaterial, in: Capsule())
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
             }
         }
+        .tint(Color.timerLime)
         .environment(\.colorScheme, .dark)
         .background {
-            LinearGradient(colors: [Color(red: 0.05, green: 0.08, blue: 0.13),
-                                    Color(red: 0.08, green: 0.15, blue: 0.23)],
+            LinearGradient(colors: [Color.timerInk,
+                                    Color(red: 0.09, green: 0.11, blue: 0.22)],
                            startPoint: .bottomLeading, endPoint: .topTrailing)
                 .ignoresSafeArea()
         }
@@ -92,20 +99,44 @@ struct AppleRootView: View {
             #endif
         case .welcome:
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(spacing: 18) {
                     Image("welcome-sports.jpg", bundle: .main)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .mask(LinearGradient(stops: [
+                            .init(color: .clear, location: 0), .init(color: .black, location: 0.1),
+                            .init(color: .black, location: 0.72), .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom))
                         .accessibilityLabel("Four athletes run, swim, stretch and lift a kettlebell")
-                    Text("A timer for interval training")
-                        .font(.custom("BarlowCondensed-Bold", size: 27, relativeTo: .title2))
-                    Text("Set how long to move, how long to rest, and how many rounds to repeat.")
-                    Text("A tone or spoken countdown tells you when to switch.")
-                    Button("Set up a workout") { goHome() }
-                        .buttonStyle(.borderedProminent)
+                    VStack(spacing: -5) {
+                        Text("FIND YOUR")
+                        Text("RHYTHM.").foregroundStyle(Color.timerLime)
+                    }
+                    .font(.custom("BarlowCondensed-Bold", size: 58, relativeTo: .largeTitle))
+                    .italic()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.45)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, -28)
+                    Text("Set your work, rest and rounds. Follow the tones or a spoken countdown through every interval.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button { goHome() } label: {
+                        HStack {
+                            Text("Set up a workout")
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                        }
+                        .font(.headline)
+                        .foregroundStyle(Color.timerInk)
+                        .frame(minHeight: 40)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
                 .padding(10)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
         case .terms:
             legal("Terms", copy: [
@@ -147,7 +178,7 @@ struct AppleRootView: View {
     private func legal(_ title: String, copy: [String]) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.headline)
+                Text(title.uppercased()).font(.custom("BarlowCondensed-Bold", size: 32, relativeTo: .title))
                 ForEach(copy, id: \.self) { Text($0) }
                 Text("Flere's Journey (Adriana Zubović)").font(.footnote.bold())
                 if let email = URL(string: "mailto:flere4apps@gmail.com") {
