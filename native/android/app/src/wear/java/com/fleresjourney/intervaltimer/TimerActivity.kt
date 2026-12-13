@@ -94,6 +94,16 @@ class TimerActivity : Activity() {
             addView(voice)
             check(if (prefs.getBoolean("voice", false)) voice.id else sound.id)
         })
+        val hr = RadioButton(this).apply { id = View.generateViewId(); text = "Hrvatski" }
+        val en = RadioButton(this).apply { id = View.generateViewId(); text = "English" }
+        val language = RadioGroup(this).apply {
+            addView(hr)
+            addView(en)
+            check(if (prefs.getString("language", java.util.Locale.getDefault().language) == "hr") hr.id else en.id)
+            visibility = if (voice.isChecked) View.VISIBLE else View.GONE
+        }
+        voice.setOnCheckedChangeListener { _, checked -> language.visibility = if (checked) View.VISIBLE else View.GONE }
+        setup.addView(language)
         val vibration = CheckBox(this).apply {
             text = "Vibration"
             isChecked = prefs.getBoolean("vibration", true)
@@ -120,7 +130,8 @@ class TimerActivity : Activity() {
             setOnClickListener {
                 val plan = runCatching {
                     WorkoutPlan(active.text.toString().toInt(), rest.text.toString().toInt(),
-                        rounds.text.toString().toInt(), voice.isChecked, vibration.isChecked)
+                        rounds.text.toString().toInt(), voice.isChecked, vibration.isChecked,
+                        language = if (hr.isChecked) "hr" else "en")
                 }.getOrNull()
                 if (plan == null) {
                     error.text = "Set at least one active second, up to 24 hours per round, and 0–9999 rounds."
@@ -129,11 +140,11 @@ class TimerActivity : Activity() {
                 error.text = ""
                 prefs.edit().putInt("active", plan.activeSeconds).putInt("rest", plan.restSeconds)
                     .putInt("rounds", plan.rounds).putBoolean("voice", plan.hasVoice)
-                    .putBoolean("vibration", plan.vibration).apply()
+                    .putString("language", plan.language).putBoolean("vibration", plan.vibration).apply()
                 val start = Intent(this@TimerActivity, WorkoutService::class.java).setAction(WorkoutService.START)
                     .putExtra("active", plan.activeSeconds).putExtra("rest", plan.restSeconds)
                     .putExtra("rounds", plan.rounds).putExtra("voice", plan.hasVoice)
-                    .putExtra("vibration", plan.vibration)
+                    .putExtra("language", plan.language).putExtra("vibration", plan.vibration)
                 if (Build.VERSION.SDK_INT >= 33 &&
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
                     !prefs.getBoolean("asked_notifications", false)) {

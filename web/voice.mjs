@@ -1,24 +1,43 @@
-const recordings = {
-  'Get ready': 'ready', Go: 'go', Rest: 'rest', Run: 'run', Walk: 'walk',
-  Hold: 'hold', Relax: 'relax', 'Workout complete': 'complete', 'Next round after rest': 'next',
-  '1': 'one', '2': 'two', '3': 'three', '3 seconds': 'three-seconds', '5 seconds': 'five-seconds',
-};
+const cues = ['ready', 'three', 'two', 'one', 'go', 'stop', 'rest', 'run', 'walk', 'hold', 'relax', 'complete'];
+const digits = ['one', 'two', 'three'];
+
+export function voiceCue(kind, duration, commands = {}) {
+  if (kind === 'ready') return duration > 3000 ? 'ready' : null;
+  if (kind === 'complete') return 'complete';
+  if (kind === 'active') return commands.active || 'go';
+  return commands.rest || 'stop';
+}
+
+// A short phase can start on the same tick as a number. Only preparation
+// yields that first tick to the countdown.
+export function countdownCue(state, edge) {
+  if (!edge || (state.kind !== 'ready' && state.end - edge.seconds * 1000 === state.start)) return null;
+  return digits[edge.seconds - 1];
+}
 
 export class VoicePlayer {
-  constructor(context, volume) {
+  constructor(context, volume, language) {
     this.context = context;
     this.volume = volume;
+    this.language = language;
     this.buffers = new Map();
     this.request = 0;
-    this.expires = Infinity;
-    this.source = null;
-    this.speech = globalThis.speechSynthesis;
+    this.sources = new Set();
+    this.media = null;
+    this.previewTimer = null;
   }
 
-  buffer(file) {
+  url(cue) {
+    const file = (this.language() === 'hr' ? 'hr-' : 'en-') + cue;
+    return new URL('./voice/' + file + '.wav', import.meta.url);
+  }
+
+  buffer(cue) {
+    const url = this.url(cue);
+    const file = url.href;
     if (!this.buffers.has(file)) {
       const context = this.context();
-      const request = fetch(new URL('./voice/' + file + '.wav', import.meta.url))
+      const request = fetch(url)
         .then((response) => {
           if (!response.ok) throw new Error('Voice clip unavailable.');
           return response.arrayBuffer();
@@ -32,72 +51,66 @@ export class VoicePlayer {
 
   preload() {
     if (!this.context()) return;
-    for (const file of Object.values(recordings)) this.buffer(file).catch(() => {});
+    for (const cue of cues) this.buffer(cue).catch(() => {});
   }
 
   stop() {
     this.request += 1;
-    this.source?.stop();
-    this.source = null;
-    this.speech?.cancel();
+    clearTimeout(this.previewTimer);
+    this.media?.pause();
+    for (const source of this.sources) source.stop();
+    this.sources.clear();
   }
 
-  isCurrent(request) {
-    return request === this.request && performance.now() < this.expires;
+  // Legacy WebViews can play the same clips without a Web Audio context.
+  async playMedia(queue, request) {
+    this.media ??= new Audio();
+    const start = performance.now();
+    const playAt = async (index) => {
+      if (request !== this.request) return;
+      this.media.src = this.url(queue[index]).href;
+      this.media.volume = this.volume();
+      if (index + 1 < queue.length) {
+        this.previewTimer = setTimeout(() => playAt(index + 1).catch(() => {}),
+          Math.max(0, start + (index + 1) * 1000 - performance.now()));
+      }
+      return this.media.play();
+    };
+    await playAt(0);
+    return true;
   }
 
-  async playRecording(file, request) {
+  async play(sequence, validFor = Infinity) {
+    this.stop();
     const context = this.context();
-    if (!file || !context) return false;
+    const request = this.request;
+    const expires = performance.now() + validFor;
+    const queue = Array.isArray(sequence) ? sequence : [sequence];
+    if (!this.volume() || !queue.every((cue) => cues.includes(cue))) return false;
     try {
-      const buffer = await this.buffer(file);
-      if (!this.isCurrent(request)) return true;
+      if (!context) return await this.playMedia(queue, request);
+      const buffers = await Promise.all(queue.map((cue) => this.buffer(cue)));
+      if (request !== this.request || performance.now() >= expires) return false;
       if (context.state !== 'running') await context.resume();
-      if (!this.isCurrent(request)) return true;
-      const source = context.createBufferSource();
-      const gain = context.createGain();
-      source.buffer = buffer;
-      gain.gain.value = this.volume();
-      source.connect(gain).connect(context.destination);
-      source.addEventListener('ended', () => {
-        if (this.source === source) this.source = null;
-        source.disconnect();
-        gain.disconnect();
-      }, { once: true });
-      source.start();
-      this.source = source;
+      if (request !== this.request || performance.now() >= expires) return false;
+      const start = context.currentTime;
+      buffers.forEach((buffer, index) => {
+        const source = context.createBufferSource();
+        const gain = context.createGain();
+        source.buffer = buffer;
+        gain.gain.value = this.volume();
+        source.connect(gain).connect(context.destination);
+        source.addEventListener('ended', () => {
+          this.sources.delete(source);
+          source.disconnect();
+          gain.disconnect();
+        }, { once: true });
+        this.sources.add(source);
+        source.start(start + index);
+      });
       return true;
     } catch {
       return false;
     }
-  }
-
-  systemSpeak(text, request, fallback) {
-    if (!this.isCurrent(request) || !this.speech || !globalThis.SpeechSynthesisUtterance) return false;
-    const english = this.speech.getVoices().filter((voice) => /^en(?:[-_]|$)/i.test(voice.lang));
-    const voice = english.find((candidate) => candidate.localService) ?? english[0];
-    if (!voice) return false;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-    utterance.volume = this.volume();
-    utterance.addEventListener('error', () => {
-      if (this.isCurrent(request)) fallback?.();
-    }, { once: true });
-    this.speech.speak(utterance);
-    return true;
-  }
-
-  async play(text, fallback = text, validFor = Infinity) {
-    this.stop();
-    const request = this.request;
-    this.expires = performance.now() + validFor;
-    const clip = Object.hasOwn(recordings, text) ? recordings[text] : null;
-    if (clip) {
-      if (!await this.playRecording(clip, request)) this.systemSpeak(text, request);
-      return;
-    }
-    const playFallback = () => this.playRecording(recordings[fallback], request);
-    if (!this.systemSpeak(text, request, playFallback)) await playFallback();
   }
 }

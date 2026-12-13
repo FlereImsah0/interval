@@ -1,6 +1,6 @@
 # Interval Timer native prototypes
 
-The [web timer](https://interval.fleresjourney.com/) is still the live production app. These native prototypes run the interval engine on the device that starts the workout. They use monotonic clocks, support a maximum of 24 hours per round, and use the same audio choices as the web app. Sound plays tones. Voice counts down 3–2–1. Vibration is independent.
+The [web timer](https://interval.fleresjourney.com/) is still the live production app. These native prototypes run the interval engine on the device that starts the workout. They use monotonic clocks, support a maximum of 24 hours per round, and use the same audio choices as the web app. Sound plays tones. Voice uses bundled English or Croatian recordings for 3–2–1, Go, Stop and completion. Vibration is independent.
 
 | Device | Prepared in this repository | Status or platform boundary |
 | --- | --- | --- |

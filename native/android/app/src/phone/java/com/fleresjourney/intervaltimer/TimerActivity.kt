@@ -179,7 +179,8 @@ class TimerActivity : ComponentActivity() {
             .putExtra("finish", input.optBoolean("finish", true)).putExtra("warning", input.optString("warning", "0"))
             .putExtra("pattern", input.optString("pattern", "activity"))
             .putExtra("mode", input.optString("mode", "general"))
-            .putExtra("goWord", input.optString("goWord")).putExtra("restWord", input.optString("restWord"))
+            .putExtra("language", input.optString("language", "en"))
+            .putExtra("goCue", input.optString("goCue", "go")).putExtra("restCue", input.optString("restCue", "stop"))
         if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked_notifications", false) &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             prefs.edit().putBoolean("asked_notifications", true).apply()

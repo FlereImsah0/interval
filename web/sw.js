@@ -1,6 +1,6 @@
-const cacheName = 'interval-timer-v21';
-const recordings = ['ready', 'go', 'rest', 'run', 'walk', 'hold', 'relax', 'complete', 'next',
-  'one', 'two', 'three', 'three-seconds', 'five-seconds'];
+const cacheName = 'interval-timer-v22';
+const cues = ['ready', 'three', 'two', 'one', 'go', 'stop', 'rest', 'run', 'walk', 'hold', 'relax', 'complete'];
+const recordings = ['hr', 'en'].flatMap((lang) => cues.map((name) => lang + '-' + name));
 const shell = ['./index.html', './style.css', './app.mjs', './timer.mjs', './display.mjs', './voice.mjs', './icon.svg',
   './favicon.ico', './favicon-16.png', './favicon-32.png',
   './apple-touch-icon.png', './icon-192.png', './icon-512.png', './maskable-192.png', './maskable-512.png',

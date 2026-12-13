@@ -2,13 +2,13 @@
 
 ## Product blueprint
 
-The first release is a static, installable web timer for phones and desktop browsers. It validates the workout flow and deadline arithmetic. Native phone and watch targets will be required for dependable locked-screen cues and independent swimming workouts. The web release uses English, stores preferences and favorites on the device, and caches the app shell after an online visit.
+The first release is a static, installable web timer for phones and desktop browsers. It validates the workout flow and deadline arithmetic. Native phone and watch targets will be required for dependable locked-screen cues and independent swimming workouts. The web release has an English interface with Croatian and English voice cues, stores preferences and favorites on the device, and caches the app shell after an online visit.
 
 ### Platform decisions
 
 | Platform | Clock and execution | Audio and haptics |
 | --- | --- | --- |
-| Web | `performance.now()` and absolute deadlines. Browser scheduling can be throttled or suspended. OS sleep behavior needs device validation. | Web Audio and browser speech when available. Vibration is optional and device dependent. Screen Wake Lock is a foreground convenience. |
+| Web | `performance.now()` and absolute deadlines. Browser scheduling can be throttled or suspended. OS sleep behavior needs device validation. | Web Audio plays locally cached cues. Vibration is optional and device dependent. Screen Wake Lock is a foreground convenience. |
 | iOS | SwiftUI and Swift `ContinuousClock`. Validate lock-screen behavior with eligible native audio or workout execution mechanisms on target OS versions. | AVAudioSession for route and interruption handling. Core Haptics on supported hardware. Respect system settings and audio routes. |
 | watchOS | Dedicated SwiftUI target. Use an active HealthKit workout session for supported activities and recover when offered by the operating system. The watch owns its clock and runs independently. | Use documented WatchKit haptic types. Test start and stop for recognizability in water, with Water Lock on. Validate audio routes and avoid driving closely spaced haptic calls. |
 | Android | Kotlin and Compose. Use `SystemClock.elapsedRealtimeNanos()` and an eligible user-visible foreground service for an active workout. | Use `VibrationEffect` with supported primitives and waveform fallback. Manage audio focus and handle route changes. |
@@ -22,7 +22,7 @@ References: [Swift ContinuousClock](https://developer.apple.com/documentation/sw
 
 Setup has three primary controls: Active, Rest, and Rounds. A single Start action enters the workout. The workout view shows time, phase, round, progress, Pause/Resume, and Stop. Completion returns to setup or repeats the workout. Preparation and rest may be zero. A finite session finishes after its last active interval. Unlimited sessions continue until stopped. Walking through setup requires no account, tutorial, or network.
 
-The timer maps elapsed monotonic time directly to its phase and absolute deadline. Pausing freezes elapsed time. Resuming shifts the reference by the pause duration. A delayed callback recomputes the current state and skips stale cues. The UI announces phase changes and leaves per-second announcements off. Sound, speech, and vibration are independently configurable. General, running, swimming, stretching, HIIT and custom cues share the same timer. The swimming preset offers different vibration patterns only on capable browsers and remains a prototype until watch testing.
+The timer maps elapsed monotonic time directly to its phase and absolute deadline. Pausing freezes elapsed time. Resuming shifts the reference by the pause duration. A delayed callback recomputes the current state and skips stale cues. The UI announces phase changes and leaves per-second announcements off. Sound and Voice are mutually exclusive. Vibration is independent. General, running, swimming, stretching, HIIT and custom cues share the same timer. The swimming preset offers different vibration patterns only on capable browsers and remains a prototype until watch testing.
 
 Use large tabular digits, high contrast, and written state names. Lime marks Active, cyan marks Rest, and neutral tones mark preparation or pause. Color provides a redundant signal. Treat color as a readability and differentiation choice. Research on a red advantage in combat sport does not establish a general performance benefit from interface color. See [WCAG 2.2](https://www.w3.org/TR/WCAG22/) and [Barba et al., Scientific Reports](https://www.nature.com/articles/s41598-024-81373-3).
 
@@ -33,6 +33,12 @@ Use large tabular digits, high contrast, and written state names. Lime marks Act
 - Native target: p95 onset at most 150 ms on each supported cue route while the workout app is eligible to run, measured separately for audio and haptics. Record Bluetooth latency by device and publish measured ranges before making promises.
 - Validate lock screen, notifications, calls, low-power mode, Bluetooth route changes, airplane mode, network loss, manual clock changes, time-zone changes, system sleep, app suspension, and watch disconnection. Validate haptic recognition in water, touch prevention, and independent watch use on hardware.
 - Run screen-reader and font-scaling checks on iOS and Android. Verify large touch targets and color contrast in light and dark modes. Native release preparation also needs signing, entitlement and service review, privacy disclosures, and companion/store submissions.
+
+### Voice cues
+
+Settings → Voice offers Hrvatski and English. The first selection follows the device language, with English as fallback. Both sets use offline recordings generated with ElevenLabs Roger (Eleven v4). No user input is sent to a voice service. Custom workouts offer a choice of recorded instructions.
+
+Preparation counts down into Go. Work ends with Stop before rest, or Stop and a completion message after the final round. The phase command takes the first second on short intervals. The remaining digits keep their original deadlines.
 
 ## Run locally
 

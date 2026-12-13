@@ -20,7 +20,6 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
@@ -43,11 +42,7 @@ class WorkoutService : Service() {
     private var finishCue = true
     private var warning = "0"
     private var pattern = "activity"
-    private var activeWord = ""
-    private var restWord = ""
     private var tone: ToneGenerator? = null
-    private var speech: TextToSpeech? = null
-    private var speechReady = false
     private var workout: Workout? = null
     private var lastPhase: Phase? = null
     private var lastElapsed = -1L
@@ -73,7 +68,9 @@ class WorkoutService : Service() {
                 val next = runCatching {
                     WorkoutPlan(intent.getIntExtra("active", 30), intent.getIntExtra("rest", 10),
                         intent.getIntExtra("rounds", 10), intent.getBooleanExtra("voice", false),
-                        intent.getBooleanExtra("vibration", true), intent.getIntExtra("prep", 0))
+                        intent.getBooleanExtra("vibration", true), intent.getIntExtra("prep", 0),
+                        intent.getStringExtra("language") ?: "en",
+                        intent.getStringExtra("goCue") ?: "go", intent.getStringExtra("restCue") ?: "stop")
                 }.getOrNull()
                 if (next == null) {
                     if (workout == null) stopSelf()
@@ -86,11 +83,6 @@ class WorkoutService : Service() {
                 finishCue = intent.getBooleanExtra("finish", true)
                 warning = intent.getStringExtra("warning") ?: "0"
                 pattern = intent.getStringExtra("pattern") ?: "activity"
-                activeWord = intent.getStringExtra("goWord").orEmpty().take(36)
-                restWord = intent.getStringExtra("restWord").orEmpty().take(36)
-                if (next.hasVoice && speech == null && (activeWord.isNotBlank() || restWord.isNotBlank())) {
-                    speech = TextToSpeech(this) { status -> speechReady = status == TextToSpeech.SUCCESS }
-                }
                 plan = next
                 workout = Workout(next, SystemClock::elapsedRealtime)
                 lastPhase = null
@@ -130,7 +122,7 @@ class WorkoutService : Service() {
             }
             if (currentPlan.hasVoice) {
                 val previous = if (entered) state.phase.start - 1 else lastElapsed
-                countdownAt(state, previous)?.let { playRecording(listOf("one", "two", "three")[it - 1]) }
+                currentPlan.countdownVoice(state, previous)?.let(::playRecording)
             } else if (!entered && state.phase.stage != Stage.COMPLETE) {
                 val ahead = warning.toIntOrNull()?.coerceIn(0, 60) ?: 0
                 val threshold = state.phase.end - ahead * 1000L
@@ -153,7 +145,9 @@ class WorkoutService : Service() {
         if (state.paused || state.phase.stage == Stage.COMPLETE) {
             if (wakeLock.isHeld) wakeLock.release()
             if (state.phase.stage == Stage.COMPLETE) {
-                handler.postDelayed({ if (snapshot()?.phase?.stage == Stage.COMPLETE) stopSelf() }, 1_800)
+                val finishedId = workoutId
+                val delay = maxOf(1_800L, (player?.duration ?: 0) + 300L)
+                handler.postDelayed({ if (workoutId == finishedId) stopSelf() }, delay)
             }
             return
         }
@@ -169,13 +163,7 @@ class WorkoutService : Service() {
     private fun transitionCue(state: TimerSnapshot, currentPlan: WorkoutPlan) {
         val stage = state.phase.stage
         if (currentPlan.hasVoice) {
-            if (stage == Stage.COMPLETE) playRecording("complete")
-            val word = if (stage == Stage.ACTIVE) activeWord else if (stage == Stage.REST) restWord else ""
-            if (word.isNotBlank() && cueVolume > 0f && state.phase.end - state.phase.start > 3000L) {
-                if (speechReady) speech?.speak(word, TextToSpeech.QUEUE_FLUSH, android.os.Bundle().apply {
-                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, cueVolume)
-                }, "phase") else playRecording(if (stage == Stage.ACTIVE) "go" else "rest")
-            }
+            currentPlan.transitionVoice(stage)?.let(::playRecording)
         } else {
             playRecording(if (stage == Stage.READY) "cue-active" else "cue-" + stage.name.lowercase(Locale.ROOT))
         }
@@ -202,7 +190,6 @@ class WorkoutService : Service() {
 
     private fun playRecording(name: String) {
         if (cueVolume == 0f) return
-        speech?.stop()
         player?.release()
         player = null
         val next = MediaPlayer()
@@ -222,7 +209,6 @@ class WorkoutService : Service() {
     }
 
     private fun stopAudioAndVibration() {
-        speech?.stop()
         tone?.release()
         tone = null
         player?.release()
@@ -297,7 +283,6 @@ class WorkoutService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         stopAudioAndVibration()
-        speech?.shutdown()
         if (wakeLock.isHeld) wakeLock.release()
         removeOverlay()
         current = null

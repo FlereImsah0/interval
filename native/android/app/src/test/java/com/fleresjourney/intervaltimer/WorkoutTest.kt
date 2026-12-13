@@ -33,6 +33,25 @@ class WorkoutTest {
     }
 
     @Test
+    fun shortPhasesPrioritizeCommandsAndCountdownPreparation() {
+        val plan = WorkoutPlan(3, 1, 2, true, false, 3, "hr")
+        fun digit(ms: Long): String? {
+            val state = TimerSnapshot(plan.phaseAt(ms), ms, false)
+            return plan.countdownVoice(state, ms - 1)
+        }
+        assertNull(plan.transitionVoice(Stage.READY))
+        assertEquals("hr-three", digit(0))
+        assertEquals("hr-go", plan.transitionVoice(Stage.ACTIVE))
+        assertNull(digit(3000))
+        assertEquals("hr-two", digit(4000))
+        assertEquals("hr-one", digit(5000))
+        assertEquals("hr-stop", plan.transitionVoice(Stage.REST))
+        assertNull(digit(6000))
+        assertEquals("hr-complete", plan.transitionVoice(Stage.COMPLETE))
+        assertEquals("en-hold", plan.copy(language = "en", goCue = "hold").transitionVoice(Stage.ACTIVE))
+    }
+
+    @Test
     fun roundLimitIncludesRest() {
         assertTrue(runCatching { WorkoutPlan(86_399, 1, 1, false, false) }.isSuccess)
         assertTrue(runCatching { WorkoutPlan(86_399, 12, 1, false, false) }.isFailure)

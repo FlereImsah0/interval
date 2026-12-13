@@ -267,6 +267,9 @@ dialog button { min-width: 44px; }
 .audio-options input:focus-visible + span { outline: 2px solid var(--rest); }
 .hint { color: var(--sub); text-align: center; margin: .65rem 0; font-size: .95rem; }
 .row { padding: .35rem 0; min-height: 3.4rem; flex-wrap: wrap; font-weight: 600; }
+#play-voice { background: var(--soft); color: var(--active); }
+#play-voice .play { width: .75rem; height: .85rem; }
+#preview-status { color: var(--sub); font-size: .9rem; }
 .row + .row, .hint + .row { border-top: 1px solid var(--line); }
 .row input[type=range] { width: min(45vw, 14rem); accent-color: var(--active); cursor: pointer; }
 .row :is(select,input[type=text],input[type=number]) { border: 1px solid var(--line); max-width: 100%; padding: 0 .75rem; background: var(--panel); }

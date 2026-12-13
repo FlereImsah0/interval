@@ -1,6 +1,6 @@
 import { clockText as formatTime, preview, nextInterval, drawPlan } from './display.mjs';
 import { Workout, durationParts, limitIntervalSeconds, roundOverageSeconds, secondsFromDuration, warningAt } from './timer.mjs';
-import { VoicePlayer } from './voice.mjs';
+import { VoicePlayer, voiceCue, countdownCue } from './voice.mjs';
 
 const byId = (id) => document.getElementById(id);
 const setup = byId('setup');
@@ -85,7 +85,17 @@ const pref = (name) => preferences.elements.namedItem(name);
 const field = (name) => setup.elements.namedItem(name);
 const audioMode = () => pref('audioMode').value === 'voice' ? 'voice' : 'sound';
 const audioVolume = () => Number(pref('volume').value) / 100;
-const voicePlayer = new VoicePlayer(() => audio, audioVolume);
+const voiceLanguage = () => pref('voiceLanguage').value === 'hr' ? 'hr' : 'en';
+pref('voiceLanguage').value = /^hr\b/i.test(navigator.language) ? 'hr' : 'en';
+const voicePlayer = new VoicePlayer(() => audio, audioVolume, voiceLanguage);
+const cueLabels = {
+  hr: { go: 'Kreni', stop: 'Stani', run: 'Trči', hold: 'Zadrži', rest: 'Odmori se', walk: 'Hodaj', relax: 'Opusti se' },
+  en: { go: 'Go', stop: 'Stop', run: 'Run', hold: 'Hold', rest: 'Rest', walk: 'Walk', relax: 'Relax' },
+};
+function voiceCommands(mode) {
+  return mode === 'custom' ? { active: pref('goCue').value, rest: pref('restCue').value }
+    : { active: 'go', rest: 'stop' };
+}
 
 function save() {
   try {
@@ -145,6 +155,17 @@ function load() {
       storedPreferences.audioMode = 'sound';
       storedPreferences.volume = '0';
     }
+    // Retain legacy free text locally and migrate matching recorded commands.
+    for (const [oldName, name] of [['goWord', 'goCue'], ['restWord', 'restCue']]) {
+      const word = storedPreferences?.[oldName];
+      if (typeof word !== 'string') continue;
+      savedCueOptions[oldName] = word;
+      const match = [...pref(name).options].find(({ value }) => Object.values(cueLabels)
+        .some((labels) => labels[value].toLowerCase() === word.trim().toLowerCase()));
+      if (match && !storedPreferences[name] && !(oldName === 'restWord' && word === 'Rest')) {
+        storedPreferences[name] = match.value;
+      }
+    }
     apply(preferences, storedPreferences);
     if (Array.isArray(saved?.favorites)) {
       favorites = saved.favorites;
@@ -175,7 +196,13 @@ function updateSettings() {
   setup.querySelectorAll('[data-adjust="rounds"]').forEach((button) => { button.disabled = unlimited; });
   updateSummary();
   const voice = audioMode() === 'voice';
-  setText(byId('audio-description'), voice ? 'Spoken 3–2–1 countdown.' : 'Tones at interval changes.');
+  byId('voice-language').hidden = !voice;
+  const labels = cueLabels[voiceLanguage()];
+  for (const option of byId('custom-voice').querySelectorAll('option')) setText(option, labels[option.value]);
+  const { active, rest } = voiceCommands(field('mode').value);
+  setText(byId('audio-description'), voice ? '3 · 2 · 1 · ' + labels[active] + ' / ' + labels[rest] : 'Tones at interval changes.');
+  byId('play-voice').disabled = !audioVolume();
+  setText(byId('preview-status'), audioVolume() ? '' : 'Volume is off.');
   byId('voice-preview').hidden = !voice || workoutIsRunning();
   byId('custom-voice').hidden = field('mode').value !== 'custom' || !voice;
   byId('vibration-setting').hidden = !canVibrate;
@@ -426,7 +453,7 @@ function persistPreferences() {
 }
 
 preferences.addEventListener('change', (event) => {
-  if (event.target.name === 'audioMode') {
+  if (['audioMode', 'voiceLanguage', 'volume', 'goCue', 'restCue'].includes(event.target.name)) {
     silenceFeedback();
     if (workoutIsRunning()) enableAudio();
   }
@@ -439,7 +466,8 @@ preferences.addEventListener('change', (event) => {
 byId('play-voice').addEventListener('click', () => {
   if (audioMode() !== 'voice' || workoutIsRunning()) return;
   enableAudio();
-  void voicePlayer.play('3');
+  const { active, rest } = voiceCommands(field('mode').value);
+  void voicePlayer.play(['three', 'two', 'one', active, rest]);
 });
 preferences.addEventListener('input', () => {
   const invalid = preferences.querySelector('[aria-invalid="true"]');
@@ -527,11 +555,9 @@ function tone(kind) {
 function feedback(kind, duration = 0) {
   if (audioVolume()) {
     if (audioMode() === 'sound') tone(kind);
-    else if (kind === 'complete') void voicePlayer.play('Workout complete', undefined, 1000);
-    else if (sessionMode === 'custom' && duration > 3000 && (kind === 'active' || kind === 'rest')) {
-      const fallback = kind === 'active' ? 'Go' : 'Rest';
-      const command = pref(kind === 'active' ? 'goWord' : 'restWord').value.trim();
-      void voicePlayer.play(command || fallback, fallback, 1000);
+    else {
+      const cue = voiceCue(kind, duration, voiceCommands(sessionMode));
+      if (cue) void voicePlayer.play(cue, 1000);
     }
   }
   if (canVibrate && pref('vibration').checked) {
@@ -647,9 +673,10 @@ function render() {
     }
     if (audioMode() === 'voice') {
       const edge = warningAt(state, 'countdown', entered ? state.start - 1 : lastElapsed, maxLateness);
-      if (edge && audioVolume()) {
+      const cue = countdownCue(state, edge);
+      if (cue && audioVolume()) {
         const cueRemaining = state.end - state.elapsed - (edge.seconds - 1) * 1000;
-        void voicePlayer.play(edge.spoken, undefined, cueRemaining);
+        void voicePlayer.play(cue, cueRemaining);
       }
     } else if (!entered) {
       if (warningAt(state, warningSetting(), lastElapsed, maxLateness)) {
@@ -821,8 +848,7 @@ function start(plan, mode) {
       mode, voice: audioMode() === 'voice', volume: Number(pref('volume').value),
       vibration: pref('vibration').checked, pattern: savedCueOptions.pattern,
       finish: savedCueOptions.finish, warning: warningSetting(),
-      goWord: mode === 'custom' ? pref('goWord').value.trim() || 'Go' : '',
-      restWord: mode === 'custom' ? pref('restWord').value.trim() || 'Rest' : '',
+      language: voiceLanguage(), goCue: voiceCommands(mode).active, restCue: voiceCommands(mode).rest,
     });
     return;
   }

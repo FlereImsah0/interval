@@ -9,12 +9,28 @@ internal data class WorkoutPlan(
     val hasVoice: Boolean,
     val vibration: Boolean,
     val preparationSeconds: Int = 0,
+    val language: String = "en",
+    val goCue: String = "go",
+    val restCue: String = "stop",
 ) {
     init {
         require(activeSeconds in 1..MAX_ROUND_SECONDS)
         require(restSeconds in 0..MAX_ROUND_SECONDS - activeSeconds)
         require(rounds in 0..9999)
         require(preparationSeconds in 0..60)
+        require(language == "hr" || language == "en")
+        require(goCue in listOf("go", "run", "hold"))
+        require(restCue in listOf("stop", "rest", "walk", "relax"))
+    }
+
+    fun transitionVoice(stage: Stage): String? {
+        val cue = when (stage) {
+            Stage.READY -> if (preparationSeconds > 3) "ready" else return null
+            Stage.ACTIVE -> goCue
+            Stage.REST -> restCue
+            Stage.COMPLETE -> "complete"
+        }
+        return "$language-$cue"
     }
 
     fun phaseAt(elapsed: Long): Phase {
@@ -66,4 +82,11 @@ internal fun countdownAt(snapshot: TimerSnapshot, previous: Long): Int? {
         val elapsed = snapshot.phase.end - seconds * 1000L
         elapsed >= snapshot.phase.start && elapsed > previous && snapshot.elapsed - elapsed in 0L..300L
     }
+}
+
+internal fun WorkoutPlan.countdownVoice(snapshot: TimerSnapshot, previous: Long): String? {
+    val digit = countdownAt(snapshot, previous) ?: return null
+    // Go and Stop take priority at short phase boundaries.
+    if (snapshot.phase.stage != Stage.READY && snapshot.phase.end - digit * 1000L == snapshot.phase.start) return null
+    return language + "-" + listOf("one", "two", "three")[digit - 1]
 }
