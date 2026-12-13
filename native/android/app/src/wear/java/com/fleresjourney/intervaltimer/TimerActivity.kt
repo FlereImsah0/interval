@@ -1,6 +1,9 @@
 package com.fleresjourney.intervaltimer
 
 import android.Manifest
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.widget.ProgressBar
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,6 +31,7 @@ class TimerActivity : Activity() {
     private lateinit var setup: LinearLayout
     private lateinit var running: LinearLayout
     private lateinit var status: TextView
+    private lateinit var progress: ProgressBar
     private lateinit var timer: TextView
     private lateinit var pause: Button
     private var pendingWorkout: Intent? = null
@@ -39,6 +43,11 @@ class TimerActivity : Activity() {
             if (state != null) {
                 status.text = if (state.paused) "Paused · ${state.phase.stage.label}"
                     else "${state.phase.stage.label} · round ${state.phase.round}"
+                status.setTextColor(state.displayColor)
+                progress.progressTintList = ColorStateList.valueOf(state.displayColor)
+                val duration = state.phase.end - state.phase.start
+                val fraction = if (duration == 0L) 1f else state.remaining.toFloat() / duration
+                progress.setProgress((fraction * progress.max).toInt(), true)
                 timer.text = formatRemaining(state.remaining)
                 pause.text = if (state.paused) "Resume" else "Pause"
                 pause.visibility = if (state.phase.stage == Stage.COMPLETE) View.GONE else View.VISIBLE
@@ -54,7 +63,10 @@ class TimerActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
         }
-        val scroll = ScrollView(this).apply { addView(root) }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(0xFF080B16.toInt())
+            addView(root)
+        }
         scroll.setOnApplyWindowInsetsListener { view, insets ->
             @Suppress("DEPRECATION")
             view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
@@ -62,7 +74,14 @@ class TimerActivity : Activity() {
             insets
         }
         setContentView(scroll)
-        root.addView(TextView(this).apply { text = "Interval Timer"; textSize = 23f })
+        root.addView(TextView(this).apply {
+            text = "INTERVAL TIMER"
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC)
+            gravity = Gravity.CENTER
+            setTextColor(0xFFCBFC48.toInt())
+            textSize = 18f
+            setPadding(0, 0, 0, dp(8))
+        })
         setup = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(setup)
         val active = field("Active time (seconds)", prefs.getInt("active", 30))
@@ -96,6 +115,8 @@ class TimerActivity : Activity() {
         setup.addView(error)
         setup.addView(Button(this).apply {
             text = "Start workout"
+            backgroundTintList = ColorStateList.valueOf(0xFFCBFC48.toInt())
+            setTextColor(0xFF080B16.toInt())
             setOnClickListener {
                 val plan = runCatching {
                     WorkoutPlan(active.text.toString().toInt(), rest.text.toString().toInt(),
@@ -123,11 +144,21 @@ class TimerActivity : Activity() {
             }
         })
         running = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        status = TextView(this).apply { textSize = 16f }
-        timer = TextView(this).apply { textSize = 39f }
+        status = TextView(this).apply { textSize = 15f; gravity = Gravity.CENTER }
+        timer = TextView(this).apply {
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            setSingleLine()
+            gravity = Gravity.CENTER
+            setAutoSizeTextTypeUniformWithConfiguration(18, 46, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
         running.addView(status)
-        running.addView(timer)
+        running.addView(timer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(55)))
+        running.addView(progress, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(14)))
         pause = Button(this).apply {
+            backgroundTintList = ColorStateList.valueOf(0xFFCBFC48.toInt())
+            setTextColor(0xFF080B16.toInt())
             setOnClickListener {
                 val action = if (WorkoutService.current?.snapshot()?.paused == true) WorkoutService.RESUME else WorkoutService.PAUSE
                 startService(Intent(this@TimerActivity, WorkoutService::class.java).setAction(action))

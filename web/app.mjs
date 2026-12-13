@@ -1,3 +1,4 @@
+import { clockText as formatTime, preview, nextInterval, drawPlan } from './display.mjs';
 import { Workout, durationParts, limitIntervalSeconds, roundOverageSeconds, secondsFromDuration, warningAt } from './timer.mjs';
 import { VoicePlayer } from './voice.mjs';
 
@@ -159,11 +160,11 @@ function load() {
 
 function applyTheme() {
   const theme = pref('theme').value;
-  document.documentElement.dataset.theme = theme;
   const dark = screen === 'welcome' || theme === 'dark' || (theme === 'auto' && themeQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   androidMessage('theme', { dark });
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
-    meta.content = dark ? '#0c1018' : '#f3f5f3';
+    meta.content = dark ? '#080b16' : '#f3f6fc';
   });
 }
 
@@ -197,34 +198,58 @@ function updateSummary() {
   setText(byId('round-limit'), overage
     ? 'Shorten active time or rest by ' + formatTime(overage) + ' to stay within 24 hours per round.'
     : '');
-  if (overage) {
-    summary.textContent = 'Round exceeds 24 hours';
-    return;
-  }
-  if (rounds === Infinity) {
-    summary.textContent = 'Unlimited workout';
-    return;
-  }
-  const seconds = (prep + active * rounds + rest * (rounds - 1)) / 1000;
-  if (![...durationNames, 'rounds'].every((name) => field(name).validity.valid) ||
-      !Number.isFinite(seconds) || active < 1000 || rounds < 1) {
-    summary.textContent = 'Total time unavailable';
-    return;
-  }
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  const remainder = seconds % 60;
-  const parts = [];
-  if (hours) parts.push(hours + ' hr');
-  if (minutes) parts.push(minutes + ' min');
-  if (remainder || !parts.length) parts.push(remainder + ' sec');
-  summary.textContent = parts.join(' ') + ' total';
+  const mode = field('mode');
+  const current = mode.selectedOptions[0] ?? mode.options[0];
+  setText(byId('activity-label'), current.text);
+  byId('activity').setAttribute('aria-label', 'Activity: ' + current.text);
+  const valid = !overage && active >= 1000 && (rounds === Infinity || (rounds > 0 && field('rounds').validity.valid))
+    && pref('prep').validity.valid && durationNames.every((name) => field(name).validity.valid);
+  const { total, segments } = valid ? preview({ active, rest, rounds, prep }) : { total: 0, segments: [] };
+  drawPlan(byId('segments'), segments);
+  byId('prep-key').hidden = !segments.some(([kind]) => kind === 'prep');
+  const time = !valid ? '–:–' : total === Infinity ? '∞' : formatTime(total / 1000);
+  summary.classList.toggle('wide', time.length > 5);
+  summary.classList.toggle('long', time.length > 8);
+  setText(summary, time);
+  setText(byId('plan-rounds'), rounds === Infinity ? 'Unlimited' :
+    !valid ? 'Check intervals' : rounds + (rounds === 1 ? ' round' : ' rounds'));
 }
 
-function formatTime(seconds, showHours = seconds >= 3600) {
-  const parts = durationParts(seconds);
-  return (showHours ? parts : parts.slice(1)).map((part) => String(part).padStart(2, '0')).join(':');
+const activities = byId('activities');
+const activityIcons = {
+  general: 'M2 12h5l3-9 4 18 3-9h5',
+  running: 'M14 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0M5 10l3-3 5 1-3 6 5 2-1 6M13 8l3 4h5M9 16l-2 3H2',
+  swimming: 'M2 16q2-2 5 0t5 0 5 0 5 0M2 20q2-2 5 0t5 0 5 0 5 0M4 13l7-5-3-3-4 1M11 8l4 4M16 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  stretching: 'M10 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 5q9 10 18 0M12 10v5l-7 4 7 1 7-1-7-4',
+  hiit: 'M2 10v4M5 6v12M8 8v8M8 12h8M16 8v8M19 6v12M22 10v4',
+  custom: 'M4 7h16M4 17h16M8 4v6M16 14v6',
+};
+for (const option of field('mode').options) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.mode = option.value;
+  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + activityIcons[option.value] + '"/></svg>';
+  button.append(option.text);
+  button.addEventListener('click', () => {
+    field('mode').value = option.value;
+    field('mode').dispatchEvent(new Event('input', { bubbles: true }));
+    activities.close();
+  });
+  byId('activity-list').append(button);
 }
+byId('activity').addEventListener('click', () => {
+  for (const button of activities.querySelectorAll('[data-mode]')) {
+    button.setAttribute('aria-pressed', String(field('mode').value === button.dataset.mode));
+  }
+  activities.showModal();
+  activities.querySelector('[aria-pressed="true"]')?.focus();
+});
+activities.addEventListener('click', (event) => {
+  if (event.target !== activities) return;
+  const rect = activities.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right ||
+      event.clientY < rect.top || event.clientY > rect.bottom) activities.close();
+});
 
 function clearError(form, error) {
   const previous = form.querySelector('[aria-invalid="true"]');
@@ -339,6 +364,11 @@ byId('delete-favorite').addEventListener('click', () => {
   byId('favorite-status').textContent = 'Saved workout removed.';
 });
 
+setup.addEventListener('focusin', (event) => {
+  const input = event.target;
+  if (input.dataset.interval) input.select();
+});
+
 setup.addEventListener('beforeinput', (event) => {
   if (event.target.dataset.interval && event.data && /[^0-9]/.test(event.data)) event.preventDefault();
 });
@@ -428,7 +458,7 @@ preferences.addEventListener('submit', (event) => {
 });
 
 document.addEventListener('pointerdown', (event) => {
-  const button = event.target.closest('button:not(:disabled)');
+  const button = event.target.closest('button:not(:disabled), summary, a, .toggle, .audio-options label, .row');
   if (!button || event.pointerType !== 'touch' || !event.isPrimary || !canVibrate || !savedCueOptions.touch) return;
   if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   if (button.classList.contains('start') && pref('vibration').checked && !session) return;
@@ -549,14 +579,36 @@ function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
 
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function celebrate() {
+  const dial = byId('dial');
+  if (dial.querySelector('.spark')) return;
+  for (let i = 0; i < 30; i++) {
+    const spark = document.createElement('span');
+    spark.className = 'spark';
+    spark.style.setProperty('--tone', ['var(--active)', 'var(--rest)', 'var(--prep)'][i % 3]);
+    spark.style.setProperty('--angle', i * 12 + 'deg');
+    spark.style.setProperty('--delay', (i % 4) * 55 + 'ms');
+    dial.append(spark);
+  }
+}
+
 function renderWorkout(state) {
   const labels = { ready: 'Get ready', active: 'Active', rest: 'Rest', complete: 'Workout complete' };
+  const previous = workout.dataset.phase;
   workout.dataset.phase = state.paused ? 'paused' : state.kind;
+  const [next, duration] = nextInterval(session.plan, state);
+  setText(byId('next-label'), next);
+  setText(byId('next-time'), duration);
   setText(byId('phase'), state.paused ? 'Paused · ' + labels[state.kind] : labels[state.kind]);
   const showHours = state.end - state.start >= 3600 * 1000;
   const remaining = formatTime(Math.ceil(state.remaining / 1000), showHours);
   const countdown = byId('time');
   countdown.classList.toggle('wide', showHours);
+  if (!state.paused && state.kind !== 'complete' && state.remaining <= 3000 &&
+      countdown.textContent !== remaining && !reduceMotion.matches) {
+    countdown.animate([{ transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
+  }
   setText(countdown, state.kind === 'complete' ? '' : remaining);
   byId('time').hidden = state.kind === 'complete';
   const rounds = session.plan.rounds;
@@ -565,7 +617,17 @@ function renderWorkout(state) {
   setText(byId('round-info'), state.kind === 'complete' ? completedRounds : roundLabel);
   const completion = state.kind === 'complete' ? 1 : (state.elapsed - state.start) / (state.end - state.start);
   byId('progress').value = completion;
-  byId('dial').style.setProperty('--sweep', completion * 360 + 'deg');
+  const sweep = workout.querySelector('.sweep');
+  const changed = previous !== workout.dataset.phase || state.round !== Number(workout.dataset.round);
+  if (changed) workout.dataset.round = state.round;
+  sweep.style.transitionDuration = changed || state.paused ? '0ms' : '100ms';
+  sweep.style.strokeDashoffset = state.kind === 'complete' ? 0 : completion;
+  if (changed && !reduceMotion.matches) {
+    if (state.kind === 'complete') celebrate();
+    workout.querySelector('.dial-face').animate(
+      [{ transform: 'scale(.94)', opacity: .7 }, { transform: 'scale(1)', opacity: 1 }],
+      { duration: 290, easing: 'ease-out' });
+  }
   setText(pause, state.kind === 'complete' ? 'Repeat' : state.paused ? 'Resume' : 'Pause');
   setText(stop, state.kind === 'complete' ? 'Done' : 'End workout');
 }
@@ -649,7 +711,7 @@ function updateHomeAction(state = session?.snapshot()) {
 }
 
 function refreshHeader() {
-  document.querySelector('.heading').classList.toggle('scrolled', scrollY > 0);
+  document.querySelector('.heading').classList.toggle('scrolled', byId('main').scrollTop > 0);
 }
 
 function warningSetting() {
@@ -663,7 +725,7 @@ function standaloneWelcome() {
 function showScreen(next) {
   if (screen === next) return;
   const previous = screen;
-  if (previous === 'setup') setupScroll = scrollY;
+  if (previous === 'setup') setupScroll = byId('main').scrollTop;
   if (previous === 'welcome') {
     try { localStorage.setItem(welcomeKey, '1'); } catch { /* Storage is optional. */ }
   }
@@ -688,7 +750,7 @@ function showScreen(next) {
   if (next === 'setup') updateHomeAction();
   if (next === 'settings') updateSettings();
   if (session) render();
-  scrollTo(0, next === 'setup' ? setupScroll : 0);
+  byId('main').scrollTo(0, next === 'setup' ? setupScroll : 0);
   refreshHeader();
   const target = next === 'setup'
     ? (previous === 'settings' ? settingsButton : setup.querySelector('.start')) : headings[next];
@@ -717,7 +779,7 @@ function goHome() {
     return;
   }
   if (screen === 'setup') {
-    scrollTo(0, 0);
+    byId('main').scrollTo(0, 0);
     headings.setup.focus({ preventScroll: true });
     return;
   }
@@ -744,7 +806,7 @@ window.addEventListener('popstate', (event) => {
   }
   showScreen(Object.hasOwn(screens, next) ? next : 'setup');
 });
-window.addEventListener('scroll', refreshHeader, { passive: true });
+byId('main').addEventListener('scroll', refreshHeader, { passive: true });
 themeQuery.addEventListener('change', updateSettings);
 
 function start(plan, mode) {
@@ -861,6 +923,12 @@ if (direct === 'welcome' && history.state?.welcomeFromSettings !== true) {
 }
 if (!screen) showScreen('setup');
 if (android) {
+  window.intervalAndroidBack = () => {
+    if (activities.open) activities.close();
+    else if (screen !== 'setup' && !standaloneWelcome()) goBack();
+    else return false;
+    return true;
+  };
   const overlay = byId('android-overlay');
   overlay.closest('label').hidden = false;
   overlay.addEventListener('change', () => androidMessage('overlay', { enabled: overlay.checked }));

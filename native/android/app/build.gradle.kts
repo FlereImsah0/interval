@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 7
-        versionName = "0.3.1"
+        versionCode = 8
+        versionName = "0.4.0"
     }
 
     flavorDimensions += "device"
@@ -38,6 +38,7 @@ kotlin {
 }
 
 dependencies {
+    "phoneImplementation"("androidx.activity:activity:1.11.0")
     "phoneImplementation"("androidx.webkit:webkit:1.14.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:core:1.6.1")

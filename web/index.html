@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c1018">
+  <meta name="theme-color" content="#080b16">
   <title>Interval Timer</title>
   <link rel="canonical" href="https://interval.fleresjourney.com/">
   <link rel="icon" href="./favicon.ico" sizes="16x16 32x32">
@@ -41,14 +41,33 @@
   </header>
   <main class="shell" id="main">
     <form id="setup" novalidate hidden>
-      <div class="setup-heading">
-        <h2 id="setup-title" tabindex="-1">Workout setup</h2>
-        <output id="workout-summary" aria-live="off" class="summary">6 min 30 sec total</output>
+      <div class="preview">
+        <div class="dial">
+          <svg id="plan-ring" class="track" viewBox="0 0 400 400" aria-hidden="true">
+            <circle class="rail" cx="200" cy="200" r="181"/>
+            <g id="segments"></g>
+            <circle class="ticks" cx="200" cy="200" r="161" pathLength="120"/>
+          </svg>
+          <div class="dial-face">
+            <span class="eyebrow">Total time</span>
+            <output id="workout-summary" class="time" aria-live="off">06:30</output>
+            <span id="plan-rounds" class="round-info"></span>
+          </div>
+        </div>
+        <div class="key"><span>Active</span><span>Rest</span><span id="prep-key" hidden>Prep</span></div>
       </div>
+      <div class="editor">
+        <div class="setup-heading">
+          <h2 id="setup-title" tabindex="-1">Workout setup</h2>
+          <button type="button" class="activity" id="activity" aria-haspopup="dialog">
+            <span id="activity-label">General</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
       <div class="intervals">
         <fieldset class="interval active">
           <legend class="sr-only">Active interval</legend>
-          <div class="interval-label"><span class="phase-icon" aria-hidden="true"></span>Active</div>
+          <div class="interval-label"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Active</div>
           <div class="interval-control">
             <button type="button" class="step" data-adjust="active" data-delta="-1" aria-label="Decrease active time by one second">−</button>
             <div class="duration">
@@ -63,7 +82,7 @@
         </fieldset>
         <fieldset class="interval rest">
           <legend class="sr-only">Rest interval</legend>
-          <div class="interval-label"><span class="phase-icon" aria-hidden="true"></span>Rest</div>
+          <div class="interval-label"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9q2-3 6 0t6 0 6 0M3 15q2-3 6 0t6 0 6 0"/></svg>Rest</div>
           <div class="interval-control">
             <button type="button" class="step" data-adjust="rest" data-delta="-1" aria-label="Decrease rest time by one second">−</button>
             <div class="duration">
@@ -90,7 +109,7 @@
             <label class="toggle"><input name="unlimited" type="checkbox"> Unlimited</label>
           </div>
         </div>
-        <div class="option-row">
+        <div hidden>
           <label for="mode">Activity</label>
           <select id="mode" name="mode">
             <option value="general">General</option><option value="running">Running</option><option value="swimming">Swimming</option>
@@ -108,21 +127,36 @@
           <ul id="favorite-list" class="favorite-list"></ul>
         </details>
         <div class="favorite-actions">
-          <button id="save-favorite" type="button" class="quiet" data-touch="confirmation">Save workout</button>
+          <button id="save-favorite" type="button" class="quiet" data-touch="confirmation"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4z"/></svg>Save workout</button>
           <button id="delete-favorite" type="button" class="quiet" hidden>Remove selected</button>
         </div>
       </div>
       <p class="notice" role="status" id="favorite-status"></p>
+      </div>
     </form>
+    <dialog id="activities" aria-labelledby="activity-title">
+      <div class="setup-heading">
+        <h2 id="activity-title">Activity</h2>
+        <form method="dialog"><button aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></form>
+      </div>
+      <div id="activity-list"></div>
+    </dialog>
     <section id="workout" class="workout" data-phase="ready" hidden aria-label="Workout">
       <div class="dial" id="dial">
+        <svg class="track" viewBox="0 0 400 400" aria-hidden="true">
+          <circle class="rail" cx="200" cy="200" r="181"/>
+          <circle class="sweep" cx="200" cy="200" r="181" pathLength="1"/>
+          <circle class="ticks" cx="200" cy="200" r="161" pathLength="120"/>
+        </svg>
         <div class="dial-face">
+          <div class="finish-mark" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg></div>
           <div id="phase" class="phase" tabindex="-1" role="status" aria-live="polite">Get ready</div>
           <div id="time" class="time" role="timer" aria-live="off">00:00</div>
           <div id="round-info" class="round-info"></div>
         </div>
       </div>
       <progress id="progress" class="sr-only" max="1" value="0" aria-label="Current interval progress"></progress>
+      <div class="next"><span id="next-label"></span><strong id="next-time"></strong></div>
       <div class="workout-controls">
         <button id="stop" class="quiet" type="button" data-touch="navigation">End workout</button>
         <button id="pause" class="primary" type="button" data-touch="confirmation">Pause</button>
@@ -135,8 +169,8 @@
           <legend>Workout cues</legend>
           <fieldset class="audio-options" aria-describedby="audio-description">
             <legend class="sr-only">Audio mode</legend>
-            <label><input type="radio" name="audioMode" value="sound" checked><span>Sound</span></label>
-            <label><input type="radio" name="audioMode" value="voice"><span>Voice</span></label>
+            <label><input type="radio" name="audioMode" value="sound" checked><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>Sound</span></label>
+            <label><input type="radio" name="audioMode" value="voice"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg>Voice</span></label>
           </fieldset>
           <p class="hint" id="audio-description">Tones at interval changes.</p>
           <label class="row" id="vibration-setting">Vibration <input name="vibration" type="checkbox" checked></label>
@@ -166,15 +200,19 @@
     </section>
     <section id="welcome" class="welcome-screen" aria-labelledby="welcome-title" hidden>
       <figure class="welcome-sports">
-        <img src="./welcome-sports.jpg" width="1200" height="800"
+        <img src="./welcome-sports.jpg" width="1536" height="1024" fetchpriority="high"
           alt="Four athletes run, swim, stretch and lift a kettlebell" draggable="false">
+        <svg class="trails" viewBox="0 0 1536 1024" aria-hidden="true">
+          <path d="M-20 954 Q275 830 408 819 M1045 800 Q1198 767 1560 854"/>
+          <path d="M-20 981 Q256 880 338 872 M1089 998 Q1316 901 1560 862"/>
+          <path d="M25 164 Q210 44 367 34 M996 254 Q1570 67 1520 186"/>
+        </svg>
       </figure>
       <div class="welcome-intro">
-        <h2 id="welcome-title" tabindex="-1">A timer for interval training</h2>
-        <p class="welcome-copy">Set how long to move, how long to rest, and how many rounds to repeat.</p>
-        <p class="welcome-copy">A tone or spoken countdown tells you when to switch.</p>
+        <h2 id="welcome-title" tabindex="-1">Find your <em>rhythm.</em></h2>
+        <p>Set your work, rest and rounds. Follow the tones or a spoken countdown through every interval.</p>
+        <button id="welcome-start" type="button" class="primary" data-touch="confirmation">Set up a workout<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
       </div>
-      <button id="welcome-start" type="button" class="primary" data-touch="confirmation">Set up a workout</button>
     </section>
     <section id="terms" class="legal-screen" aria-labelledby="terms-title" hidden>
       <h2 id="terms-title" tabindex="-1">Terms</h2>

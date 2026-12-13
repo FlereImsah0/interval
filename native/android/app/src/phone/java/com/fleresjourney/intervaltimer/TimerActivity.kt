@@ -1,7 +1,6 @@
 package com.fleresjourney.intervaltimer
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -18,12 +17,14 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.window.OnBackInvokedDispatcher
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -31,15 +32,18 @@ import org.json.JSONObject
 
 private const val LOCAL_HOST = "appassets.androidplatform.net"
 private const val LOCAL_ORIGIN = "https://$LOCAL_HOST"
-private const val NOTIFICATION_PERMISSION = 1
 
-class TimerActivity : Activity() {
+class TimerActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
     private lateinit var surface: FrameLayout
     private var pageReady = false
     private var lastState: String? = null
     private var pendingWorkout: Intent? = null
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pendingWorkout?.let(::launchWorkout)
+        pendingWorkout = null
+    }
     private val prefs by lazy { getSharedPreferences("interval", MODE_PRIVATE) }
     private val refresh = object : Runnable {
         override fun run() {
@@ -98,9 +102,13 @@ class TimerActivity : Activity() {
             }
         }
         setContentView(surface)
-        if (Build.VERSION.SDK_INT >= 33) {
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
-        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("window.intervalAndroidBack?.()") { handled ->
+                    if (handled != "true" && !isDestroyed) moveTaskToBack(true)
+                }
+            }
+        })
         applyTheme(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
         web.loadUrl("$LOCAL_ORIGIN/assets/index.html")
     }
@@ -176,7 +184,7 @@ class TimerActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             prefs.edit().putBoolean("asked_notifications", true).apply()
             pendingWorkout = intent
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION)
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else launchWorkout(intent)
     }
 
@@ -206,7 +214,7 @@ class TimerActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun applyTheme(dark: Boolean) {
-        val color = Color.parseColor(if (dark) "#0c1018" else "#f3f5f3")
+        val color = Color.parseColor(if (dark) "#080b16" else "#f3f6fc")
         surface.setBackgroundColor(color)
         web.setBackgroundColor(color)
         if (Build.VERSION.SDK_INT >= 30) {
@@ -239,20 +247,5 @@ class TimerActivity : Activity() {
         surface.removeView(web)
         web.destroy()
         super.onDestroy()
-    }
-
-    @Deprecated("Uses the platform Back dispatcher on Android 13 and later")
-    override fun onBackPressed() = goBack()
-
-    private fun goBack() {
-        if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
-    }
-
-    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
-        super.onRequestPermissionsResult(code, permissions, results)
-        if (code == NOTIFICATION_PERMISSION) {
-            pendingWorkout?.let(::launchWorkout)
-            pendingWorkout = null
-        }
     }
 }

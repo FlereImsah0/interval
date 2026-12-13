@@ -10,6 +10,14 @@ import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 
+internal val TimerSnapshot.displayColor: Int
+    get() = when {
+        paused -> 0xFFB2BBD2.toInt()
+        phase.stage == Stage.REST -> 0xFF72CCFF.toInt()
+        phase.stage == Stage.READY -> 0xFFC3A6FF.toInt()
+        else -> 0xFFCBFC48.toInt()
+    }
+
 class TimerWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         render(context, WorkoutService.current?.snapshot())
@@ -27,6 +35,7 @@ class TimerWidget : AppWidgetProvider() {
             )
             layout.setOnClickPendingIntent(R.id.widget_base, open)
             val running = snapshot != null && !snapshot.paused && snapshot.phase.stage != Stage.COMPLETE
+            snapshot?.let { layout.setTextColor(R.id.widget_phase, it.displayColor) }
             layout.setTextViewText(R.id.widget_phase, if (snapshot?.paused == true) "Paused"
                 else snapshot?.phase?.stage?.label ?: "Open Interval Timer")
             layout.setViewVisibility(R.id.widget_clock, if (running) View.VISIBLE else View.GONE)

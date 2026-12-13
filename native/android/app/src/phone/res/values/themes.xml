@@ -1,5 +1,5 @@
 <resources>
     <style name="IntervalPhoneTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F3F5F3</item>
+        <item name="android:windowBackground">#F3F6FC</item>
     </style>
 </resources>

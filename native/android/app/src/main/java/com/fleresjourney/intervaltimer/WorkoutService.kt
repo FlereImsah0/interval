@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.MediaPlayer
 import android.media.AudioManager
@@ -272,8 +271,7 @@ class WorkoutService : Service() {
         if (overlay == null) {
             val view = TextView(this).apply {
                 textSize = 17f
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.rgb(7, 93, 79))
+                setBackgroundResource(R.drawable.timer_surface)
                 val padding = (resources.displayMetrics.density * 12).toInt()
                 setPadding(padding, padding / 2, padding, padding / 2)
             }
@@ -286,6 +284,7 @@ class WorkoutService : Service() {
             }
             if (runCatching { windowManager.addView(view, bounds) }.isSuccess) overlay = view
         }
+        overlay?.setTextColor(state.displayColor)
         overlay?.text = if (state.paused) "Paused · ${formatRemaining(state.remaining)}"
             else "${state.phase.stage.label} · ${formatRemaining(state.remaining)}"
     }
