@@ -167,13 +167,7 @@ function load() {
       }
     }
     apply(preferences, storedPreferences);
-    if (Array.isArray(saved?.favorites)) {
-      favorites = saved.favorites;
-      for (const favorite of favorites) {
-        normalizeSavedDurations(favorite.config);
-        favorite.label = favoriteLabel(favorite.config);
-      }
-    }
+    favorites = readFavorites(saved);
   } catch {
     // Local storage may be disabled. The timer can still run.
   }
@@ -271,12 +265,14 @@ byId('activity').addEventListener('click', () => {
   activities.showModal();
   activities.querySelector('[aria-pressed="true"]')?.focus();
 });
-activities.addEventListener('click', (event) => {
-  if (event.target !== activities) return;
-  const rect = activities.getBoundingClientRect();
-  if (event.clientX < rect.left || event.clientX > rect.right ||
-      event.clientY < rect.top || event.clientY > rect.bottom) activities.close();
-});
+for (const dialog of [activities, favoritePicker]) {
+  dialog.addEventListener('click', (event) => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  });
+}
 
 function clearError(form, error) {
   const previous = form.querySelector('[aria-invalid="true"]');
@@ -334,10 +330,31 @@ function favoriteLabel(config) {
   return label + ' · ' + formatTime(active) + ' / ' + formatTime(rest) + ' · ' + rounds;
 }
 
+function readFavorites(saved) {
+  if (!Array.isArray(saved?.favorites)) return [];
+  return saved.favorites.filter((item) => item?.config && typeof item.config === 'object')
+    .map(({ config }) => {
+      normalizeSavedDurations(config);
+      return { config, label: favoriteLabel(config) };
+    });
+}
+
+// Keep another open tab from overwriting newly saved workouts with an older list.
+window.addEventListener('storage', (event) => {
+  if (event.key !== storageKey && event.key !== null) return;
+  try {
+    const updated = readFavorites(JSON.parse(localStorage.getItem(storageKey)));
+    if (JSON.stringify(updated) === JSON.stringify(favorites)) return;
+    favorites = updated;
+    updateFavorites();
+    byId('favorite-status').textContent = '';
+  } catch { /* Keep this tab's workouts if storage is unavailable. */ }
+});
+
 function updateFavorites(index = null) {
   selectedFavorite = index;
-  favoritePicker.hidden = favorites.length === 0;
-  if (favoritePicker.hidden) favoritePicker.open = false;
+  byId('favorite-empty').hidden = favorites.length !== 0;
+  favoriteList.hidden = byId('favorite-count').hidden = favorites.length === 0;
   byId('favorite-count').textContent = favorites.length;
   byId('delete-favorite').hidden = index === null;
   favoriteList.replaceChildren(...favorites.map(({ label }, position) => {
@@ -358,14 +375,22 @@ function updateFavorites(index = null) {
   }));
 }
 
-byId('save-favorite').addEventListener('click', () => {
+favoriteToggle.addEventListener('click', () => favoritePicker.showModal());
+
+function saveFavorite() {
   if (!checkSetup()) return;
   const config = values(setup, workoutNames);
   const label = favoriteLabel(config);
   let index = favorites.findIndex((item) => workoutNames.every((name) => item.config[name] === config[name]));
-  if (index === -1) index = favorites.push({ label, config }) - 1;
+  if (index === -1) index = favorites.push({ config, label }) - 1;
   updateFavorites(index);
   byId('favorite-status').textContent = save() ? 'Workout saved.' : 'Workout saved for this visit only.';
+}
+
+byId('save-favorite').addEventListener('click', saveFavorite);
+byId('save-first-favorite').addEventListener('click', () => {
+  favoritePicker.close();
+  saveFavorite();
 });
 
 favoriteList.addEventListener('click', (event) => {
@@ -377,7 +402,7 @@ favoriteList.addEventListener('click', (event) => {
   clearError(setup, byId('setup-error'));
   updateSettings();
   save();
-  favoritePicker.open = false;
+  favoritePicker.close();
   favoriteToggle.focus();
   byId('favorite-status').textContent = 'Saved workout loaded.';
 });
@@ -387,7 +412,7 @@ byId('delete-favorite').addEventListener('click', () => {
   favorites.splice(selectedFavorite, 1);
   updateFavorites();
   save();
-  (favoritePicker.hidden ? byId('save-favorite') : favoriteToggle).focus();
+  favoriteToggle.focus();
   byId('favorite-status').textContent = 'Saved workout removed.';
 });
 
@@ -752,7 +777,10 @@ function standaloneWelcome() {
 function showScreen(next) {
   if (screen === next) return;
   const previous = screen;
-  if (previous === 'setup') setupScroll = byId('main').scrollTop;
+  if (previous === 'setup') {
+    if (favoritePicker.open) favoritePicker.close();
+    setupScroll = byId('main').scrollTop;
+  }
   if (previous === 'welcome') {
     try { localStorage.setItem(welcomeKey, '1'); } catch { /* Storage is optional. */ }
   }
@@ -772,7 +800,7 @@ function showScreen(next) {
   applyTheme();
   for (const [name, element] of Object.entries(screens)) element.hidden = name !== next;
   bottomNav.hidden = standaloneWelcome();
-  settingsButton.hidden = next !== 'setup';
+  favoriteToggle.hidden = settingsButton.hidden = next !== 'setup';
   backButton.hidden = homeButton.hidden = next === 'setup';
   if (next === 'setup') updateHomeAction();
   if (next === 'settings') updateSettings();
@@ -950,7 +978,8 @@ if (direct === 'welcome' && history.state?.welcomeFromSettings !== true) {
 if (!screen) showScreen('setup');
 if (android) {
   window.intervalAndroidBack = () => {
-    if (activities.open) activities.close();
+    if (favoritePicker.open) favoritePicker.close();
+    else if (activities.open) activities.close();
     else if (screen !== 'setup' && !standaloneWelcome()) goBack();
     else return false;
     return true;
