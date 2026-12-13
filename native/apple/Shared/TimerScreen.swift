@@ -9,6 +9,7 @@ struct TimerScreen: View {
     @AppStorage("activeSeconds") private var active = 30
     @AppStorage("restSeconds") private var rest = 10
     @AppStorage("rounds") private var rounds = 10
+    @AppStorage("voiceLanguage") private var language = VoiceLanguage.preferred
     @AppStorage("voice") private var voice = false
     @AppStorage("vibration") private var vibration = true
     @State private var invalid = false
@@ -17,7 +18,7 @@ struct TimerScreen: View {
 
     private var plan: WorkoutPlan? {
         WorkoutPlan(activeSeconds: active, restSeconds: rest, rounds: rounds,
-                    voice: voice, vibration: vibration)
+                    voice: voice, vibration: vibration, language: language)
     }
 
     var body: some View {

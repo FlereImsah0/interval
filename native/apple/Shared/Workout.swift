@@ -1,20 +1,33 @@
 import Foundation
 
+enum VoiceLanguage: String {
+    case hr, en
+
+    static var preferred: VoiceLanguage {
+        Locale.preferredLanguages.first?.hasPrefix("hr") == true ? .hr : .en
+    }
+
+    func clip(_ name: String) -> String { rawValue + "-" + name }
+}
+
 struct WorkoutPlan {
     static let maxRoundSeconds = 86_400
     let activeSeconds: Int
     let restSeconds: Int
     let rounds: Int
     let voice: Bool
+    let language: VoiceLanguage
     let vibration: Bool
 
-    init?(activeSeconds: Int, restSeconds: Int, rounds: Int, voice: Bool, vibration: Bool) {
+    init?(activeSeconds: Int, restSeconds: Int, rounds: Int, voice: Bool, vibration: Bool,
+          language: VoiceLanguage = .preferred) {
         guard (1...Self.maxRoundSeconds).contains(activeSeconds),
               (0...(Self.maxRoundSeconds - activeSeconds)).contains(restSeconds),
               (0...9999).contains(rounds) else { return nil }
         self.activeSeconds = activeSeconds
         self.restSeconds = restSeconds
         self.rounds = rounds
+        self.language = language
         self.voice = voice
         self.vibration = vibration
     }
@@ -41,6 +54,14 @@ enum WorkoutStage: String {
     case active
     case rest
     case complete
+
+    var voiceCue: String {
+        switch self {
+        case .active: "go"
+        case .rest: "stop"
+        case .complete: "complete"
+        }
+    }
 
     var label: String {
         switch self {
@@ -69,7 +90,7 @@ struct WorkoutSnapshot {
         guard !paused, phase.stage != .complete else { return nil }
         return (1...3).first { seconds in
             let threshold = phase.end - Int64(seconds) * 1000
-            return threshold >= phase.start && threshold > previous && (0...300).contains(elapsed - threshold)
+            return threshold > phase.start && threshold > previous && (0...300).contains(elapsed - threshold)
         }
     }
 }

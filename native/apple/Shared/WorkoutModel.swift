@@ -104,7 +104,7 @@ final class WorkoutModel: ObservableObject {
         if !state.paused && playsHere {
             if entered && state.elapsed - state.phase.start <= 300 {
                 if workout.plan.voice {
-                    if state.phase.stage == .complete { play("complete", folder: "voice") }
+                    play(workout.plan.language.clip(state.phase.stage.voiceCue), folder: "voice")
                 } else {
                     play("cue-" + state.phase.stage.rawValue, folder: "audio")
                 }
@@ -112,7 +112,7 @@ final class WorkoutModel: ObservableObject {
             }
             if workout.plan.voice,
                let seconds = state.countdown(after: entered ? state.phase.start - 1 : lastElapsed) {
-                play(["one", "two", "three"][seconds - 1], folder: "voice")
+                play(workout.plan.language.clip(["one", "two", "three"][seconds - 1]), folder: "voice")
             }
         }
         snapshot = state

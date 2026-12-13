@@ -18,6 +18,7 @@ struct AppleRootView: View {
 
     @AppStorage("welcomeSeen") private var welcomeSeen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("voiceLanguage") private var language = VoiceLanguage.preferred
     @AppStorage("voice") private var voice = false
     @AppStorage("vibration") private var vibration = true
     @State private var path: [TimerPage] = []
@@ -85,6 +86,12 @@ struct AppleRootView: View {
                     Picker("Audio", selection: $voice) {
                         Text("Sound").tag(false)
                         Text("Voice").tag(true)
+                    }
+                    if voice {
+                        Picker("Voice language", selection: $language) {
+                            Text("Hrvatski").tag(VoiceLanguage.hr)
+                            Text("English").tag(VoiceLanguage.en)
+                        }
                     }
                     Toggle("Vibration", isOn: $vibration)
                 }

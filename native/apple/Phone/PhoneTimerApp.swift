@@ -23,6 +23,11 @@ struct PhoneTimerApp: App {
                 notifications.update(plan: model.plan, snapshot: model.currentSnapshot())
             }
             .onChange(of: scenePhase) {
+                // Locking during 3–2–1 may leave only two or one digits to schedule.
+                if scenePhase == .background, model.plan?.voice == true,
+                   let state = model.currentSnapshot(), state.remaining <= 3000 {
+                    notifications.update(plan: model.plan, snapshot: state)
+                }
                 guard scenePhase == .active else { return }
                 model.refreshNow()
                 surfaces.update(model.presentation)
