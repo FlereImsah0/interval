@@ -194,7 +194,8 @@ class WorkoutService : Service() {
         player = null
         val next = MediaPlayer()
         val prepared = runCatching {
-            assets.openFd("$name.wav").use { next.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+            val directory = if (BuildConfig.FLAVOR == "phone" && !name.startsWith("cue-")) "voice/" else ""
+            assets.openFd("$directory$name.wav").use { next.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
             next.setOnCompletionListener {
                 if (player === next) {
                     player = null

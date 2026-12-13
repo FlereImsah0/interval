@@ -22,7 +22,11 @@ android {
         create("wear") { dimension = "device" }
     }
 
-    sourceSets["main"].assets.srcDirs("../../../web/voice", "../../audio")
+    // Avoid overlapping asset roots. Incremental builds can otherwise leave
+    // stale clips in the phone WebView's voice/ directory.
+    buildFeatures { buildConfig = true }
+    sourceSets["main"].assets.srcDir("../../audio")
+    sourceSets["wear"].assets.srcDir("../../../web/voice")
     sourceSets["phone"].assets.srcDir("../../../web")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
