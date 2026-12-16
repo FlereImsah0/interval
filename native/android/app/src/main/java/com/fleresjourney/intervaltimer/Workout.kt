@@ -19,16 +19,16 @@ internal data class WorkoutPlan(
         require(rounds in 0..9999)
         require(preparationSeconds in 0..60)
         require(language == "hr" || language == "en")
-        require(goCue in listOf("go", "run", "hold"))
-        require(restCue in listOf("stop", "rest", "walk", "relax"))
+        require(goCue in listOf("go", "run", "hold", "swim", "pose"))
+        require(restCue in listOf("stop", "rest", "walk", "relax", "release"))
     }
 
     fun transitionVoice(stage: Stage): String? {
         val cue = when (stage) {
             Stage.READY -> if (preparationSeconds > 3) "ready" else return null
-            Stage.ACTIVE -> goCue
-            Stage.REST -> restCue
-            Stage.COMPLETE -> "complete"
+            Stage.ACTIVE -> if (goCue == "pose" && activeSeconds < 2) "hold" else goCue
+            Stage.REST -> if (restCue == "release" && restSeconds in 1..2) "relax" else restCue
+            Stage.COMPLETE -> if (restCue == "release") "yoga-complete" else "complete"
         }
         return "$language-$cue"
     }
@@ -86,7 +86,13 @@ internal fun countdownAt(snapshot: TimerSnapshot, previous: Long): Int? {
 
 internal fun WorkoutPlan.countdownVoice(snapshot: TimerSnapshot, previous: Long): String? {
     val digit = countdownAt(snapshot, previous) ?: return null
-    // Go and Stop take priority at short phase boundaries.
-    if (snapshot.phase.stage != Stage.READY && snapshot.phase.end - digit * 1000L == snapshot.phase.start) return null
+    val command = transitionVoice(snapshot.phase.stage)
+    val reserved = when (command) {
+        null -> 0L
+        "$language-pose" -> 2000L
+        "$language-release" -> 3000L
+        else -> 1000L
+    }
+    if (snapshot.phase.end - digit * 1000L < snapshot.phase.start + reserved) return null
     return language + "-" + listOf("one", "two", "three")[digit - 1]
 }

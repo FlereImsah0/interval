@@ -38,7 +38,7 @@ Use large tabular digits, high contrast, and written state names. Lime marks Act
 
 Settings → Voice offers Hrvatski and English. The first selection follows the device language, with English as fallback. Both sets use offline recordings generated with ElevenLabs Roger (Eleven v4). No user input is sent to a voice service. Custom workouts offer a choice of recorded instructions.
 
-Preparation counts down into Go. Work ends with Stop before rest, or Stop and a completion message after the final round. The phase command takes the first second on short intervals. The remaining digits keep their original deadlines.
+On the web and Android phone, Running uses Run / Stop and Swimming uses Swim / Stop. Yoga / Stretching uses Move into the pose / Slowly release and rest. A one-second pose uses Hold and a rest under three seconds uses Relax. The final yoga cue includes the full release instruction before the completion message. Countdown numbers that would interrupt an instruction are skipped. The remaining digits keep their original deadlines.
 
 ## Run locally
 

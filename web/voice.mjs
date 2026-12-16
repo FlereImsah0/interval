@@ -1,17 +1,38 @@
-const cues = ['ready', 'three', 'two', 'one', 'go', 'stop', 'rest', 'run', 'walk', 'hold', 'relax', 'complete'];
+const cues = ['ready', 'three', 'two', 'one', 'go', 'stop', 'rest', 'run', 'walk', 'hold', 'relax', 'complete',
+  'swim', 'pose', 'release', 'yoga-complete'];
 const digits = ['one', 'two', 'three'];
+
+export function sportCommands(mode, custom) {
+  if (mode === 'running') return { active: 'run', rest: 'stop' };
+  if (mode === 'swimming') return { active: 'swim', rest: 'stop' };
+  if (mode === 'stretching') return { active: 'pose', rest: 'release' };
+  if (mode === 'custom') return custom;
+  return { active: 'go', rest: 'stop' };
+}
+
+// Reserve whole beats for longer phrases, keeping the countdown on the timer's clock.
+function cueSeconds(cue) {
+  if (cue === 'pose') return 2;
+  if (cue === 'release') return 3;
+  return 1;
+}
 
 export function voiceCue(kind, duration, commands = {}) {
   if (kind === 'ready') return duration > 3000 ? 'ready' : null;
-  if (kind === 'complete') return 'complete';
-  if (kind === 'active') return commands.active || 'go';
-  return commands.rest || 'stop';
+  if (kind === 'complete') return commands.rest === 'release' ? 'yoga-complete' : 'complete';
+  const cue = kind === 'active' ? commands.active || 'go' : commands.rest || 'stop';
+  if (duration > 0 && duration < cueSeconds(cue) * 1000) {
+    if (cue === 'pose') return 'hold';
+    if (cue === 'release') return 'relax';
+  }
+  return cue;
 }
 
-// A short phase can start on the same tick as a number. Only preparation
-// yields that first tick to the countdown.
-export function countdownCue(state, edge) {
-  if (!edge || (state.kind !== 'ready' && state.end - edge.seconds * 1000 === state.start)) return null;
+export function countdownCue(state, edge, commands) {
+  if (!edge) return null;
+  const duration = state.end - state.start;
+  const command = voiceCue(state.kind, duration, commands);
+  if (command && duration - edge.seconds * 1000 < cueSeconds(command) * 1000) return null;
   return digits[edge.seconds - 1];
 }
 
@@ -63,7 +84,7 @@ export class VoicePlayer {
   }
 
   // Legacy WebViews can play the same clips without a Web Audio context.
-  async playMedia(queue, request) {
+  async playMedia(queue, offsets, request) {
     this.media ??= new Audio();
     const start = performance.now();
     const playAt = async (index) => {
@@ -72,7 +93,7 @@ export class VoicePlayer {
       this.media.volume = this.volume();
       if (index + 1 < queue.length) {
         this.previewTimer = setTimeout(() => playAt(index + 1).catch(() => {}),
-          Math.max(0, start + (index + 1) * 1000 - performance.now()));
+          Math.max(0, start + offsets[index + 1] * 1000 - performance.now()));
       }
       return this.media.play();
     };
@@ -88,7 +109,9 @@ export class VoicePlayer {
     const queue = Array.isArray(sequence) ? sequence : [sequence];
     if (!this.volume() || !queue.every((cue) => cues.includes(cue))) return false;
     try {
-      if (!context) return await this.playMedia(queue, request);
+      const offsets = [0];
+      for (const cue of queue) offsets.push(offsets.at(-1) + cueSeconds(cue));
+      if (!context) return await this.playMedia(queue, offsets, request);
       const buffers = await Promise.all(queue.map((cue) => this.buffer(cue)));
       if (request !== this.request || performance.now() >= expires) return false;
       if (context.state !== 'running') await context.resume();
@@ -106,7 +129,7 @@ export class VoicePlayer {
           gain.disconnect();
         }, { once: true });
         this.sources.add(source);
-        source.start(start + index);
+        source.start(start + offsets[index]);
       });
       return true;
     } catch {

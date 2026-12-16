@@ -1,6 +1,6 @@
 import { clockText as formatTime, preview, nextInterval, drawPlan } from './display.mjs';
 import { Workout, durationParts, limitIntervalSeconds, roundOverageSeconds, secondsFromDuration, warningAt } from './timer.mjs';
-import { VoicePlayer, voiceCue, countdownCue } from './voice.mjs';
+import { VoicePlayer, voiceCue, countdownCue, sportCommands } from './voice.mjs';
 
 const byId = (id) => document.getElementById(id);
 const setup = byId('setup');
@@ -89,12 +89,22 @@ const voiceLanguage = () => pref('voiceLanguage').value === 'hr' ? 'hr' : 'en';
 pref('voiceLanguage').value = /^hr\b/i.test(navigator.language) ? 'hr' : 'en';
 const voicePlayer = new VoicePlayer(() => audio, audioVolume, voiceLanguage);
 const cueLabels = {
-  hr: { go: 'Kreni', stop: 'Stani', run: 'Trči', hold: 'Zadrži', rest: 'Odmori se', walk: 'Hodaj', relax: 'Opusti se' },
-  en: { go: 'Go', stop: 'Stop', run: 'Run', hold: 'Hold', rest: 'Rest', walk: 'Walk', relax: 'Relax' },
+  hr: { go: 'Kreni', stop: 'Stani', run: 'Trči', hold: 'Zadrži', rest: 'Odmori se', walk: 'Hodaj', relax: 'Opusti se',
+    swim: 'Plivaj', pose: 'Uđi u asanu', release: 'Polako otpusti i odmori' },
+  en: { go: 'Go', stop: 'Stop', run: 'Run', hold: 'Hold', rest: 'Rest', walk: 'Walk', relax: 'Relax',
+    swim: 'Swim', pose: 'Move into the pose', release: 'Slowly release and rest' },
 };
 function voiceCommands(mode) {
-  return mode === 'custom' ? { active: pref('goCue').value, rest: pref('restCue').value }
-    : { active: 'go', rest: 'stop' };
+  return sportCommands(mode, { active: pref('goCue').value, rest: pref('restCue').value });
+}
+
+function previewCommands() {
+  const commands = voiceCommands(field('mode').value);
+  const plan = planFromSetup();
+  return {
+    active: voiceCue('active', plan.active, commands),
+    rest: voiceCue('rest', plan.rest, commands),
+  };
 }
 
 function save() {
@@ -193,7 +203,7 @@ function updateSettings() {
   byId('voice-language').hidden = !voice;
   const labels = cueLabels[voiceLanguage()];
   for (const option of byId('custom-voice').querySelectorAll('option')) setText(option, labels[option.value]);
-  const { active, rest } = voiceCommands(field('mode').value);
+  const { active, rest } = previewCommands();
   setText(byId('audio-description'), voice ? '3 · 2 · 1 · ' + labels[active] + ' / ' + labels[rest] : 'Tones at interval changes.');
   byId('play-voice').disabled = !audioVolume();
   setText(byId('preview-status'), audioVolume() ? '' : 'Volume is off.');
@@ -491,7 +501,7 @@ preferences.addEventListener('change', (event) => {
 byId('play-voice').addEventListener('click', () => {
   if (audioMode() !== 'voice' || workoutIsRunning()) return;
   enableAudio();
-  const { active, rest } = voiceCommands(field('mode').value);
+  const { active, rest } = previewCommands();
   void voicePlayer.play(['three', 'two', 'one', active, rest]);
 });
 preferences.addEventListener('input', () => {
@@ -698,7 +708,7 @@ function render() {
     }
     if (audioMode() === 'voice') {
       const edge = warningAt(state, 'countdown', entered ? state.start - 1 : lastElapsed, maxLateness);
-      const cue = countdownCue(state, edge);
+      const cue = countdownCue(state, edge, voiceCommands(sessionMode));
       if (cue && audioVolume()) {
         const cueRemaining = state.end - state.elapsed - (edge.seconds - 1) * 1000;
         void voicePlayer.play(cue, cueRemaining);
