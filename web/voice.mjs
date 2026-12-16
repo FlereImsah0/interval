@@ -1,6 +1,11 @@
-const cues = ['ready', 'three', 'two', 'one', 'go', 'stop', 'rest', 'run', 'walk', 'hold', 'relax', 'complete',
-  'swim', 'pose', 'release', 'yoga-complete'];
 const digits = ['one', 'two', 'three'];
+const yogaDigits = digits.map((digit) => 'yoga-' + digit);
+const cues = ['ready', ...digits, ...yogaDigits, 'go', 'stop', 'rest', 'run', 'walk', 'hold', 'relax', 'complete',
+  'swim', 'pose', 'release', 'yoga-complete'];
+
+export function countdownDigit(seconds, commands) {
+  return (commands?.rest === 'release' ? yogaDigits : digits)[seconds - 1];
+}
 
 export function sportCommands(mode, custom) {
   if (mode === 'running') return { active: 'run', rest: 'stop' };
@@ -33,7 +38,7 @@ export function countdownCue(state, edge, commands) {
   const duration = state.end - state.start;
   const command = voiceCue(state.kind, duration, commands);
   if (command && duration - edge.seconds * 1000 < cueSeconds(command) * 1000) return null;
-  return digits[edge.seconds - 1];
+  return countdownDigit(edge.seconds, commands);
 }
 
 export class VoicePlayer {

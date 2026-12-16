@@ -94,5 +94,6 @@ internal fun WorkoutPlan.countdownVoice(snapshot: TimerSnapshot, previous: Long)
         else -> 1000L
     }
     if (snapshot.phase.end - digit * 1000L < snapshot.phase.start + reserved) return null
-    return language + "-" + listOf("one", "two", "three")[digit - 1]
+    val prefix = if (restCue == "release") "$language-yoga-" else "$language-"
+    return prefix + listOf("one", "two", "three")[digit - 1]
 }

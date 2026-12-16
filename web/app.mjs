@@ -1,6 +1,6 @@
 import { clockText as formatTime, preview, nextInterval, drawPlan } from './display.mjs';
 import { Workout, durationParts, limitIntervalSeconds, roundOverageSeconds, secondsFromDuration, warningAt } from './timer.mjs';
-import { VoicePlayer, voiceCue, countdownCue, sportCommands } from './voice.mjs';
+import { VoicePlayer, voiceCue, countdownCue, countdownDigit, sportCommands } from './voice.mjs';
 
 const byId = (id) => document.getElementById(id);
 const setup = byId('setup');
@@ -102,6 +102,7 @@ function previewCommands() {
   const commands = voiceCommands(field('mode').value);
   const plan = planFromSetup();
   return {
+    countdown: [3, 2, 1].map((seconds) => countdownDigit(seconds, commands)),
     active: voiceCue('active', plan.active, commands),
     rest: voiceCue('rest', plan.rest, commands),
   };
@@ -501,8 +502,8 @@ preferences.addEventListener('change', (event) => {
 byId('play-voice').addEventListener('click', () => {
   if (audioMode() !== 'voice' || workoutIsRunning()) return;
   enableAudio();
-  const { active, rest } = previewCommands();
-  void voicePlayer.play(['three', 'two', 'one', active, rest]);
+  const { countdown, active, rest } = previewCommands();
+  void voicePlayer.play([...countdown, active, rest]);
 });
 preferences.addEventListener('input', () => {
   const invalid = preferences.querySelector('[aria-invalid="true"]');

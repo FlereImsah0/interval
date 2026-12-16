@@ -46,7 +46,7 @@ test('recorded voice cues can play in a hidden tab without an installed browser 
   assert.deepEqual(played, [50, 'stop', 50, 'stop']);
   await voice.play(['three', 'two', 'one', 'go', 'stop']);
   assert.deepEqual(played.slice(-5), [50, 51, 52, 53, 54]);
-  await voice.play(['three', 'two', 'one', 'pose', 'release']);
+  await voice.play(['yoga-three', 'yoga-two', 'yoga-one', 'pose', 'release']);
   assert.deepEqual(played.slice(-5), [50, 51, 52, 53, 55]);
   voice.stop();
   assert.equal(voice.sources.size, 0);
@@ -87,16 +87,19 @@ test('yoga commands finish before the next number or phase', () => {
   assert.equal(voiceCue('rest', 2000, yoga), 'relax');
   const digits = (kind, duration) => [3, 2, 1].map((seconds) =>
     countdownCue({ kind, start: 2000, end: 2000 + duration }, { seconds }, yoga));
-  assert.deepEqual(digits('active', 4000), [null, 'two', 'one']);
-  assert.deepEqual(digits('rest', 4000), [null, null, 'one']);
-  assert.deepEqual(digits('rest', 6000), ['three', 'two', 'one']);
-  assert.deepEqual(digits('rest', 2000), [null, null, 'one']);
+  const calm = ['yoga-three', 'yoga-two', 'yoga-one'];
+  assert.deepEqual(digits('ready', 3000), calm);
+  assert.deepEqual(digits('active', 4000), [null, 'yoga-two', 'yoga-one']);
+  assert.deepEqual(digits('rest', 4000), [null, null, 'yoga-one']);
+  assert.deepEqual(digits('rest', 6000), calm);
+  assert.deepEqual(digits('rest', 2000), [null, null, 'yoga-one']);
 });
 
 test('each language has a complete set of audible PCM cues that fit their slots', async () => {
   const limits = { pose: 2, release: 3, complete: 3.2, 'yoga-complete': 5 };
   for (const language of ['hr', 'en']) {
-    for (const cue of ['ready', 'three', 'two', 'one', 'go', 'stop', 'rest', 'run', 'walk', 'hold', 'relax', 'swim', ...Object.keys(limits)]) {
+    for (const cue of ['ready', 'three', 'two', 'one', 'yoga-three', 'yoga-two', 'yoga-one',
+      'go', 'stop', 'rest', 'run', 'walk', 'hold', 'relax', 'swim', ...Object.keys(limits)]) {
       const file = language + '-' + cue + '.wav';
       const wav = await readFile(new URL('./web/voice/' + file, import.meta.url));
       assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
